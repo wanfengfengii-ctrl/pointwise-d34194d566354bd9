@@ -64,6 +64,7 @@ def retire_order(db, terminal_id, envelope):
     with transaction(db):
         existing = _existing(db, binding)
         if existing is None:
+            db.execute("INSERT INTO dispositions VALUES (?, ?, 'retired', 0)", (order_id, encode(binding)))
             existing = OrderDisposition(binding, 'retired', False)
         elif existing.state == 'waiting':
             db.execute("UPDATE dispositions SET state = 'retired' WHERE order_id = ?", (order_id,))

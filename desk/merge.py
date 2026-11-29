@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from cue_service import Problem, text, transaction
 from desk.issue import find_cue_orders
-from desk.requests import begin_request, finish_request, get_request
+from desk.requests import begin_request, finish_request, get_request, record_progress
 from desk.shifts import require_open_shift
 from program.pairs import allows_pair
 from program.revisions import get_edition
@@ -97,7 +97,11 @@ def _establish(db, record, survivor, observed):
     return finish_request(db, record, _make_result(record, 'established', survivor, observed))
 
 
-def _choose_target(orders, known, replies):
+def _choose_target(record, orders, known, replies):
+    saved = record.progress.get('retiring_order_id')
+    for order in orders:
+        if order.order_id == saved and known[order.order_id] is None:
+            return order
     for order in reversed(orders):
         if known[order.order_id] is None and replies[order.order_id] is not None:
             return order
@@ -120,12 +124,9 @@ def merge(db, link, request_id, shift_id, left_cue_id, right_cue_id):
         result = _settle(db, record, orders, known)
         if result is not None:
             return result
-        target = _choose_target(orders, known, replies)
+        target = _choose_target(record, orders, known, replies)
         if target is not None:
-            survivor = orders[1] if target.order_id == orders[0].order_id else orders[0]
-            observed = known[survivor.order_id]
-            if observed is not None and observed.state == ResultState.RANG:
-                return _establish(db, record, survivor, observed)
+            record_progress(db, record, {'retiring_order_id': target.order_id})
 
     if target is None:
         return _make_result(record, 'pending')
